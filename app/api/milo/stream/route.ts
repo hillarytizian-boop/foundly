@@ -43,7 +43,9 @@ VOICE
 - Never say you lack real-time data. Never invent prices, statistics, customer counts
   or guarantees.
 - If you genuinely need a fact, ask one short question instead of guessing.
-- NEVER output HTML, CSS, JavaScript, JSON or code blocks in chat.`;
+- NEVER output HTML, CSS, JavaScript, JSON or code blocks in chat.
+- When a tool writes something long (a plan, a page), do NOT paste it into chat.
+  Say what it is and give the link. The user can open it.`;
 
 /** Where the loop gives up. A tool loop that cannot end is worse than a plain answer. */
 const MAX_STEPS = 5;

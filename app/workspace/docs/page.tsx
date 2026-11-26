@@ -48,7 +48,12 @@ export default function DocsPage() {
                 }}>
                   <div>
                     <strong style={{ fontSize: 13 }}>{d.result?.title || d.title}</strong>
-                    <div className="meta">{d.kind} · {new Date(d.created_at).toLocaleDateString()}</div>
+                    <div className="meta">
+                      {d.kind} · {new Date(d.created_at).toLocaleDateString()}
+                      {d.result?.meta?.engine && (
+                        <> · {d.result.meta.live ? "written by the model" : "built-in draft"}</>
+                      )}
+                    </div>
                   </div>
                   <span className={d.status === "done" ? "badge badge-done" : "badge badge-wait"}>
                     {d.status === "done" ? "Ready" : "Draft"}
@@ -59,7 +64,7 @@ export default function DocsPage() {
           )}
         </div>
 
-        <div className="card">
+        <div className={`card docs-pane${open ? "" : " docs-pane-empty"}`}>
           <div className="card-head">
             <span>{open ? "Preview" : "Nothing selected"}</span>
             {open && (
@@ -69,12 +74,26 @@ export default function DocsPage() {
               </div>
             )}
           </div>
-          <div className="card-pad" style={{ minHeight: 260 }}>
+          {/* On a phone there is no "left" — the list is the page and the
+              reader replaces it. The empty placeholder only makes sense in the
+              two-column layout, so it is desktop-only. */}
+          <div className={`card-pad docs-reader${!open && docs.length ? " docs-reader-empty" : ""}`} style={{ minHeight: 260 }}>
             {!open ? (
-              <p className="small muted" style={{ margin: 0 }}>Pick a document on the left.</p>
+              <p className="small muted docs-pick" style={{ margin: 0 }}>
+                {docs.length ? "Pick a document to read it here." : "Your first document will appear here."}
+              </p>
             ) : (
               <>
-                <h2 style={{ fontSize: 18, marginBottom: 2 }}>{open.result?.title}</h2>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginBottom: 2 }}>
+                  <h2 style={{ fontSize: 18, margin: 0 }}>{open.result?.title}</h2>
+                  {/* Honesty: say which engine actually wrote this. A template
+                      fallback must never be presented as model output. */}
+                  {open.result?.meta?.engine && (
+                    <span className={`a-tag ${open.result.meta.live ? "engine-model" : "engine-template"}`}>
+                      {open.result.meta.live ? "model" : "built-in"}
+                    </span>
+                  )}
+                </div>
                 <p className="small muted" style={{ margin: "0 0 12px" }}>{open.result?.summary}</p>
                 <div className="prose">
                   {(open.result?.blocks ?? []).map((b: any, i: number) => (

@@ -19,12 +19,10 @@ const ok = (n, c, d = '') => R.push([c ? 'PASS' : 'FAIL', n, d]);
   ok('sign-up → workspace', p.url().includes('/workspace'));
 
   // onboarding + fast chat
-  await p.waitForFunction(() => document.querySelector('.a-choice') || document.querySelector('.a-composer textarea'), null, { timeout: 30000 });
-  await p.click('.a-choice:has-text("I have an idea")');
-  await p.waitForTimeout(400);
-  await p.fill('textarea[aria-label="Your idea"]', 'a candle studio in Nairobi selling sets of three');
+  await p.waitForFunction(() => document.querySelector('textarea[aria-label="What are you building?"]') || document.querySelector('.a-composer textarea'), null, { timeout: 30000 });
+  await p.fill('textarea[aria-label="What are you building?"]', 'a candle studio in Nairobi selling sets of three');
   const t0 = Date.now();
-  await p.click('button:has-text("Continue")');
+  await p.click('button:has-text("Start")');
   await p.waitForFunction(() => document.querySelectorAll('.a-bubble').length >= 3, null, { timeout: 120000 });
   ok('chat first reply', true, `${Date.now() - t0}ms`);
   // Wait for the TURN, not a fixed delay. Since Milo started calling tools, this
@@ -100,10 +98,14 @@ const ok = (n, c, d = '') => R.push([c ? 'PASS' : 'FAIL', n, d]);
   await p.waitForTimeout(6000);
   await p.goto(B + '/workspace/docs', { waitUntil: 'networkidle' });
   await p.waitForTimeout(2500);
-  const docItem = await p.$('text=Support FAQ + reply macros');
-  ok('docs library lists the doc', !!docItem);
-  if (docItem) {
-    await docItem.click();
+  // Titles are model-written now, so the exact string varies per run. Assert a
+  // real row landed and that it is about the thing we asked for.
+  const docBody = await p.textContent('body');
+  const docRows = (await p.$$('.row-item')).length;
+  ok('docs library lists the doc', docRows > 0 && /candle|faq|answer/i.test(docBody), `${docRows} rows`);
+  const firstRow = await p.$('.row-item');
+  if (firstRow) {
+    await firstRow.click();
     await p.waitForTimeout(1200);
     const [dl] = await Promise.all([p.waitForEvent('download', { timeout: 15000 }).catch(() => null), p.click('button:has-text("Download .md")')]);
     ok('doc downloads', !!dl, dl ? await dl.suggestedFilename() : 'none');

@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { getCapability } from "@/lib/capabilities";
 import { runCapability } from "@/lib/engine";
+import { liveArtifact } from "@/lib/milo/brains";
 
 /** Server-only helper: run a task end-to-end with credit accounting. */
 export async function executeTask(taskId: string) {
@@ -28,7 +29,19 @@ export async function executeTask(taskId: string) {
   await supabase.from("credit_events").insert({ user_id: user.id, delta: -cost, reason: `Ran: ${task.title}`, task_id: taskId });
 
   try {
-    const artifact = runCapability(task.kind, (task.result?.inputs as Record<string, string>) || {});
+    const inputsIn = (task.result?.inputs as Record<string, string>) || {};
+
+    /**
+     * Live model first, deterministic template as the fallback.
+     *
+     * The user is charged either way — the work is done and delivered — but the
+     * artifact records which engine actually produced it (`meta.engine`), so the
+     * UI never presents template text as a model result. If the model fails we
+     * save the latency and use the template immediately rather than retrying
+     * inside a request the user is waiting on.
+     */
+    const live = await liveArtifact(task.kind, inputsIn).catch(() => null);
+    const artifact = live ?? runCapability(task.kind, inputsIn);
     const needsApproval = cap?.approval ?? false;
 
     await supabase.from("tasks").update({

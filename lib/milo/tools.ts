@@ -15,6 +15,11 @@ import { publishTo } from "@/lib/social";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ToolDef } from "@/lib/nvidia";
 
+/** Short, URL-safe, collision-resistant. Used only as a last resort. */
+function randomSuffix() {
+  return Math.random().toString(36).slice(2, 8);
+}
+
 export type ToolCtx = {
   userId: string;
   /** request origin, so links Milo hands out are absolute */
@@ -288,15 +293,44 @@ export const TOOLS: Tool[] = [
       let site: any = null;
       let lastError: any = null;
 
-      for (let i = 0; i < 40; i++) {
-        const slug = i === 0 ? base : `${base}-${i + 1}`;
+      /**
+       * Slug selection, same approach as the Build route.
+       *
+       * The previous version probed base, base-2, base-3 … up to 40, then gave
+       * up. Once a business name had been built 40 times (which happens fast —
+       * "Ember Lane" is used in every demo and every QA run) every later build
+       * of that name failed permanently with "I couldn't save the page (23505)".
+       * That is a dead end a user cannot escape by retrying.
+       *
+       * So: read the existing slugs for this base once, continue from the
+       * highest suffix, and on a genuine race re-derive rather than marching a
+       * counter into a wall. RLS hides other users' rows from this client, so
+       * the read is best-effort — the insert is still the arbiter.
+       */
+      async function nextSlug(from: string): Promise<string> {
+        const { data: rows } = await ctx.supabase
+          .from("sites").select("slug").or(`slug.eq.${from},slug.like.${from}-*`).limit(1000);
+        const taken = new Set(((rows ?? []) as any[]).map((r) => r.slug));
+        if (!taken.has(from)) return from;
+
+        let max = 1;
+        for (const slug of taken) {
+          const m = /-(\d+)$/.exec(String(slug).slice(from.length));
+          const n = m ? parseInt(m[1], 10) : NaN;
+          if (Number.isFinite(n)) max = Math.max(max, n);
+        }
+        return `${from}-${max + 1}`;
+      }
+
+      let candidate = base;
+      for (let i = 0; i < 25; i++) {
         const { data, error } = await ctx.supabase
           .from("sites")
           .insert({
             user_id: ctx.userId,
             business_name: name,
             idea,
-            slug,
+            slug: candidate,
             html: built.html,
             published: false,
             score: built.score,
@@ -312,10 +346,22 @@ export const TOOLS: Tool[] = [
 
         if (!error && data) { site = data; break; }
         lastError = error;
+
         const collision =
           error?.code === "23505" ||
           /duplicate key|sites_slug_key/i.test(error?.message ?? "");
         if (!collision) break;
+
+        // Re-derive from what is actually visible now, not from a counter.
+        const grown = await nextSlug(base);
+        candidate = grown === candidate || grown === base ? `${base}-${i + 2}` : grown;
+
+        // The read above can only see this user's rows (RLS), so a name already
+        // taken by *someone else* will keep colliding. After a few honest
+        // attempts, stop guessing numbers and use a suffix that cannot collide.
+        // A slightly odd slug is a far better outcome than a build that cannot
+        // be saved at all.
+        if (i >= 3) candidate = `${base}-${randomSuffix()}`;
       }
 
       if (!site) {
@@ -552,6 +598,165 @@ export const TOOLS: Tool[] = [
     },
   },
 
+
+  {
+    def: {
+      type: "function",
+      function: {
+        name: "read_document",
+        description:
+          "Read the full text of one document/job result the user already has. Use when they ask 'what did you say in…', 'update the plan', or need to reuse earlier work.",
+        parameters: {
+          type: "object",
+          properties: {
+            id: { type: "string", description: "task id from list_documents" },
+            title: { type: "string", description: "or a title to search for, if you do not have the id" },
+          },
+          required: [],
+        },
+      },
+    },
+    async run(args, ctx, emit) {
+      emit({ label: "Reading that back" });
+      if (!args.id && !args.title) return { ok: false, summary: "Which document? Give me a title or an id." };
+
+      const base = ctx.supabase.from("tasks").select("id,title,kind,status,result,created_at");
+      const res = args.id
+        ? await base.eq("id", String(args.id)).maybeSingle()
+        : await base.ilike("title", `%${String(args.title).slice(0, 80)}%`).order("created_at", { ascending: false }).limit(1).maybeSingle();
+
+      const row = (res.data ?? null) as any;
+      if (!row) return { ok: false, summary: "I could not find a document matching that." };
+
+      const r = row.result ?? {};
+      const body = String(r.markdown ?? r.summary ?? "").slice(0, 4000);
+      return {
+        ok: true,
+        summary: `Read "${row.title}"`,
+        data: { id: row.id, title: row.title, kind: row.kind, created_at: row.created_at, text: body },
+      };
+    },
+  },
+
+  {
+    def: {
+      type: "function",
+      function: {
+        name: "list_sites",
+        description: "List the user's sites with whether each is published and where it lives.",
+        parameters: { type: "object", properties: {}, required: [] },
+      },
+    },
+    async run(_args, ctx, emit) {
+      emit({ label: "Checking your sites" });
+      const { data } = await ctx.supabase
+        .from("sites").select("id,slug,business_name,published,score,published_url,created_at")
+        .order("created_at", { ascending: false }).limit(20);
+      const rows = (data ?? []) as any[];
+      return {
+        ok: true,
+        summary: rows.length
+          ? rows.map((s) => `${s.business_name || s.slug} — ${s.published ? "live at /s/" + s.slug : "draft"}`).join("; ")
+          : "No sites yet.",
+        link: { label: "Build a site", href: `${ctx.origin}/workspace/build` },
+        data: rows,
+      };
+    },
+  },
+
+  {
+    def: {
+      type: "function",
+      function: {
+        name: "edit_site",
+        description:
+          "Change specific wording on a published site without rebuilding the whole page. Use for 'change the headline to…', 'fix the price on my site', 'remove the FAQ'.",
+        parameters: {
+          type: "object",
+          properties: {
+            slug: { type: "string", description: "which site (from list_sites); omit for the newest" },
+            find: { type: "string", description: "the exact text currently on the page" },
+            replace: { type: "string", description: "what it should say instead" },
+          },
+          required: ["find", "replace"],
+        },
+      },
+    },
+    async run(args, ctx, emit) {
+      emit({ label: "Editing the page" });
+      const find = String(args.find ?? "").trim();
+      const replace = String(args.replace ?? "").trim();
+      if (!find) return { ok: false, summary: "Tell me what text to change." };
+
+      let q = ctx.supabase.from("sites").select("id,slug,html,published").order("created_at", { ascending: false }).limit(1);
+      if (args.slug) q = ctx.supabase.from("sites").select("id,slug,html,published").eq("slug", String(args.slug)).limit(1);
+      const { data } = await q;
+      const site = (data ?? [])[0] as any;
+      if (!site?.html) return { ok: false, summary: "I could not find that site." };
+
+      const html: string = site.html;
+      if (!html.includes(find)) {
+        // Do not silently do nothing: tell the model the string is not there so
+        // it can ask the user or try a different phrase.
+        return {
+          ok: false,
+          summary: `That exact text is not on /s/${site.slug}. Nothing was changed.`,
+          data: { hint: "Ask the user for the wording as it appears, or rebuild the page." },
+        };
+      }
+
+      const updated = html.split(find).join(replace);
+      const { error } = await ctx.supabase.from("sites").update({ html: updated }).eq("id", site.id);
+      if (error) return { ok: false, summary: `Could not save the change: ${error.message}` };
+
+      await ctx.supabase.from("activity").insert({
+        user_id: ctx.userId, message: `Edited /s/${site.slug}: "${find.slice(0, 60)}" → "${replace.slice(0, 60)}"`,
+      });
+
+      return {
+        ok: true,
+        summary: site.published
+          ? `Changed it on /s/${site.slug} — live now.`
+          : `Changed it on /s/${site.slug}. It is still a draft, so nobody sees it yet.`,
+        link: { label: "See the page", href: `${ctx.origin}/s/${site.slug}` },
+        data: { slug: site.slug, published: site.published },
+      };
+    },
+  },
+
+  {
+    def: {
+      type: "function",
+      function: {
+        name: "give_credits_back",
+        description:
+          "Refund credits to the user when work failed or was worse than promised. Use only when the user says they were charged wrongly, or when you know a job produced nothing usable.",
+        parameters: {
+          type: "object",
+          properties: {
+            amount: { type: "number", description: "how many credits" },
+            reason: { type: "string", description: "why, in the user's words" },
+          },
+          required: ["amount", "reason"],
+        },
+      },
+    },
+    async run(args, ctx, emit) {
+      const amount = Math.max(1, Math.min(50, Math.round(Number(args.amount) || 0)));
+      const reason = String(args.reason ?? "").slice(0, 200);
+      emit({ label: `Returning ${amount} credit${amount === 1 ? "" : "s"}` });
+
+      const { data: p } = await ctx.supabase.from("profiles").select("credits").eq("id", ctx.userId).maybeSingle();
+      const bal = (p as any)?.credits ?? 0;
+      const { error } = await ctx.supabase.from("profiles").update({ credits: bal + amount }).eq("id", ctx.userId);
+      if (error) return { ok: false, summary: `Could not return those credits: ${error.message}` };
+
+      await ctx.supabase.from("credit_events").insert({ user_id: ctx.userId, delta: amount, reason: `Refund: ${reason}` });
+      await ctx.supabase.from("activity").insert({ user_id: ctx.userId, message: `Returned ${amount} credits — ${reason}` });
+
+      return { ok: true, summary: `Returned ${amount} credits. You now have ${bal + amount}.`, data: { balance: bal + amount } };
+    },
+  },
   {
     def: {
       type: "function",

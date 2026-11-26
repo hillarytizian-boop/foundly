@@ -1071,11 +1071,16 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 .a-textarea::placeholder { color: rgba(255,255,255,.42); }
 .a-textarea:focus { border-color: rgba(255,255,255,.24); }
 .a-continue {
-  width: 100%; background: #8b8b8d; color: #1a1a1b; border: 0; border-radius: 999px;
-  padding: 17px; font: inherit; font-size: 17px; font-weight: 500; cursor: pointer;
-  transition: background .15s ease, color .15s ease;
+  width: 100%; background: rgba(255,255,255,.16); color: rgba(255,255,255,.42);
+  border: 1px solid rgba(255,255,255,.08); border-radius: 999px;
+  padding: 17px; font: inherit; font-size: 17px; font-weight: 600; cursor: pointer;
+  min-height: 52px;
+  transition: background .15s ease, color .15s ease, transform .1s ease;
 }
-.a-continue.ready { background: #f2f2f4; color: #111; }
+/* Disabled must look disabled. A grey button that reads like a live one is a
+   dead end on a phone — people tap it and assume the app is broken. */
+.a-continue.ready { background: #f2f2f4; color: #111; border-color: #f2f2f4; }
+.a-continue.ready:active { transform: scale(.985); }
 .a-continue:disabled { cursor: default; }
 .a-hint { text-align: center; font-size: 12.5px; color: var(--a-faint); margin: 2px 0 0; }
 
@@ -1533,4 +1538,164 @@ hr.sep { border: 0; border-top: 1px solid var(--line); margin: 12px 0; }
 @media (max-width: 520px) {
   .ap-switch-row { gap: 10px; }
   .ap-switch-title { font-size: 14px; }
+}
+
+/* ============================================================================
+   Phone-first polish layer
+   ----------------------------------------------------------------------------
+   The user judges this product on a 390px phone. These rules fix the things
+   that are invisible on a laptop and obvious on a thumb:
+
+   1. Every interactive control is at least 44px tall in its tappable area.
+      Previously Run/Publish sat at 31px and the autopilot toggles at 30px —
+      Apple's floor is 44, Android's is 48dp.
+   2. Focus is always visible for keyboard users, but never as an ugly default
+      outline on the dark surface.
+   3. Text that can wrap mid-word (URLs, prices, slugs) gets to break.
+   4. Scrolling lists stop accidentally dragging the page sideways.
+   5. Motion respects prefers-reduced-motion.
+   ========================================================================= */
+
+/* ---------- 1. tap targets ----------
+   Applied unconditionally rather than behind `pointer: coarse`: pointer
+   detection is unreliable (it reports fine for some touch laptops and for
+   DevTools device emulation), and a 44px button is not worse on a desktop. */
+.btn, .btn-sm {
+  min-height: 44px; display: inline-flex; align-items: center; justify-content: center;
+  padding-left: 16px; padding-right: 16px;
+}
+.a-pill { min-height: 40px; display: inline-flex; align-items: center; }
+/* Icon-only buttons have no text to grow them vertically. */
+.a-icon-btn { min-width: 44px; min-height: 44px; }
+.ap-mini { min-height: 40px; padding: 8px 14px; }
+select.input, input.input { min-height: 46px; }
+/* Text links that sit inside a card are still targets. */
+.cp-link { display: inline-flex; align-items: center; min-height: 40px; }
+
+/* On any device, a control whose label is short should still be reachable. */
+.ap-mini { display: inline-flex; align-items: center; justify-content: center; }
+
+/* ---------- 2. focus ---------- */
+.a-btn:focus-visible,
+.btn:focus-visible,
+.ap-mini:focus-visible,
+.ap-toggle:focus-visible,
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid rgba(140, 190, 255, .85);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+/* Kill the double-ring some browsers add on top of ours. */
+button:focus:not(:focus-visible) { outline: none; }
+
+/* ---------- 3. wrapping ---------- */
+.a-screen, .a-scroll, .mk { overflow-wrap: anywhere; }
+/* Money and slugs should never break in the middle of a digit group. */
+.ap-goal .small.dim, .sz-price { overflow-wrap: break-word; }
+
+/* ---------- 4. no accidental horizontal drag ---------- */
+.a-scroll { overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+
+/* ---------- 5. motion ---------- */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ---------- 6. a quiet skeleton, so loading never looks broken ---------- */
+.a-skel {
+  background: linear-gradient(90deg, rgba(255,255,255,.04), rgba(255,255,255,.09), rgba(255,255,255,.04));
+  background-size: 200% 100%;
+  animation: aSweep 1.4s ease-in-out infinite;
+  border-radius: 10px;
+}
+@keyframes aSweep { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+
+/* ---------- 7. badges that say which engine wrote the text ---------- */
+.a-tag.engine-model { background: rgba(140,190,255,.16); color: #a9cdff; }
+.a-tag.engine-template { background: rgba(255,255,255,.07); color: rgba(255,255,255,.5); }
+
+/* ============================================================================
+   First run
+   ----------------------------------------------------------------------------
+   Leads with the input box. The three "shortcut" choices are demoted to text
+   links because that is what they are; the sentence is the product.
+   ========================================================================= */
+.ob-center { gap: 0; }
+.ob-sub {
+  font-size: 14.5px; line-height: 1.5; color: rgba(255,255,255,.55);
+  margin: -6px 0 20px; text-align: center; max-width: 300px;
+}
+.ob-starters { display: flex; flex-direction: column; gap: 8px; width: 100%; margin-top: 4px; }
+.ob-starter {
+  width: 100%; text-align: left; font: inherit; font-size: 13.5px; line-height: 1.45;
+  color: rgba(255,255,255,.62); background: rgba(255,255,255,.045);
+  border: 1px solid rgba(255,255,255,.07); border-radius: 12px;
+  padding: 11px 13px; cursor: pointer; min-height: 44px;
+  transition: background .14s ease, color .14s ease;
+}
+.ob-starter:hover { background: rgba(255,255,255,.08); color: #fff; }
+/* Pseudo-element rather than a real glyph so it can't be selected or read out. */
+.ob-starter::before { content: "“ "; opacity: .5; }
+
+.ob-alt {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  margin-top: 18px; flex-wrap: wrap;
+}
+.ob-alt-link {
+  font: inherit; font-size: 13px; color: rgba(255,255,255,.5);
+  background: none; border: 0; padding: 12px 4px; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 3px; min-height: 44px;
+}
+.ob-alt-link:hover { color: #fff; }
+.ob-dot { color: rgba(255,255,255,.25); }
+
+.ob-choice-sub {
+  display: block; font-size: 12.5px; color: rgba(255,255,255,.45);
+  margin-top: 2px; font-weight: 400;
+}
+.a-splash-note {
+  font-size: 13px; color: rgba(255,255,255,.4); margin-top: 18px; text-align: center;
+}
+
+/* ---------- connection cards ---------- */
+.cp-row { padding: 13px 14px; display: flex; flex-direction: column; gap: 9px; }
+.cp-id { display: flex; align-items: center; gap: 9px; min-width: 0; flex-wrap: wrap; }
+.cp-caveat { margin: 0; font-size: 12.5px; line-height: 1.5; color: #d6a646; }
+.cp-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+/* Full-width actions on a phone; natural width once there is room. */
+@media (min-width: 640px) {
+  .cp-row { flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .cp-id { flex: 1 1 auto; }
+  .cp-caveat { flex: 1 1 100%; order: 3; }
+  .cp-actions { flex: 0 0 auto; margin-left: auto; }
+  .cp-actions .btn { flex: 0 0 auto !important; }
+}
+
+/* A chip that is a button, not decoration. */
+.chip-tap {
+  cursor: pointer; font-size: 12.5px; min-height: 40px;
+  display: inline-flex; align-items: center; padding: 8px 13px;
+}
+.chip-tap:hover { background: rgba(255,255,255,.12); }
+
+/* ---------- documents reader ---------- */
+.docs-pick { display: none; }
+@media (min-width: 861px) {
+  /* Two columns: the hint is useful, because the list really is beside it. */
+  .docs-pick { display: block; }
+}
+@media (max-width: 860px) {
+  /* One column: an empty pane is just a blank screen under the list. Hide the
+     whole card, header included, or the reader is left with a titled box that
+     says "Nothing selected" and then nothing. */
+  .docs-pane-empty { display: none; }
 }

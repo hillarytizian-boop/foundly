@@ -22,11 +22,11 @@ const ok = (n, c, d = '') => R.push([c ? 'PASS' : 'FAIL', n, d]);
   await p.waitForTimeout(9000);
   ok('signed up', p.url().includes('/workspace'), p.url());
 
-  if (await p.$('.a-choice')) {
-    await p.click('.a-choice:has-text("I have an idea")');
-    await p.waitForTimeout(300);
-    await p.fill('textarea[aria-label="Your idea"]', 'a candle studio in Nairobi selling sets of three');
-    await p.click('button:has-text("Continue")');
+  // First run now opens on the sentence box directly (the three-choice menu was
+  // removed), so the idea is typed straight in.
+  if (await p.$('textarea[aria-label="What are you building?"]')) {
+    await p.fill('textarea[aria-label="What are you building?"]', 'a candle studio in Nairobi selling sets of three');
+    await p.click('button:has-text("Start")');
     await p.waitForFunction(
       () => !document.querySelector('.a-work') && !document.querySelector('.a-bubble-live') &&
             document.querySelectorAll('.a-bubble').length >= 2, null, { timeout: 180000 });

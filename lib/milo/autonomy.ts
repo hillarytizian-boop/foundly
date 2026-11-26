@@ -22,6 +22,7 @@ import { adminClient } from "@/lib/tokens";
 import { nvidiaChat, extractJson, isConfigured } from "@/lib/nvidia";
 import { getCapability, CAPABILITIES } from "@/lib/capabilities";
 import { runCapability } from "@/lib/engine";
+import { liveArtifact } from "@/lib/milo/brains";
 import { enqueue } from "@/lib/milo/outbound";
 
 export type Goal = {
@@ -343,7 +344,10 @@ export async function act(
     spent += cap.credits;
 
     try {
-      const artifact = runCapability(cap.kind, inputs);
+      // Same brain, same fallback as an interactive task: autonomous work must
+      // not be visibly thinner than work the user asked for by hand.
+      const live = await liveArtifact(cap.kind, inputs).catch(() => null);
+      const artifact = live ?? runCapability(cap.kind, inputs);
 
       /**
        * OUTBOUND WORK NEVER "COMPLETES" HERE.

@@ -147,8 +147,8 @@ function Integrations() {
                   <button className="btn btn-sm btn-ghost" disabled style={{ width: "100%", opacity: 0.6 }}>
                     Add credentials to enable
                   </button>
-                  <a href={p.docs} target="_blank" rel="noreferrer" className="small dim"
-                    style={{ display: "block", marginTop: 5, textAlign: "center" }}>Get API keys ↗</a>
+                  <a href={p.docs} target="_blank" rel="noreferrer" className="small dim cp-link"
+                    style={{ display: "flex", marginTop: 4, justifyContent: "center", textAlign: "center" }}>Get API keys ↗</a>
                 </div>
               )}
             </div>
@@ -211,9 +211,15 @@ function SocialRow({
 
   return (
     <div className="card" style={{ padding: 0, overflow: "hidden", borderColor: p.connected ? "rgba(23,166,115,0.4)" : undefined }}>
-      <div className="spread" style={{ padding: "11px 13px", alignItems: "center" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 9, minWidth: 0 }}>
-          <strong style={{ fontSize: 13.5 }}>{p.name}</strong>
+      {/*
+        Layout note: this used to be a `spread` row with the buttons crammed into
+        a shrinking right-hand column. On a 390px phone that left 31px-tall
+        buttons beside wrapped text — the worst case for a thumb. It now stacks:
+        identity on one line, the caveat beneath it, then full-width actions.
+      */}
+      <div className="cp-row">
+        <div className="cp-id">
+          <strong style={{ fontSize: 14.5 }}>{p.name}</strong>
           {p.connected
             ? <span className="badge badge-done">connected</span>
             : p.configured
@@ -223,22 +229,21 @@ function SocialRow({
           {p.account && <span className="small dim" style={{ overflow: "hidden", textOverflow: "ellipsis" }}>as {p.account}</span>}
         </div>
 
-        <div style={{ flexDirection: "column", display: "flex", gap: 6, flex: "0 0 auto" }}>
-          {p.caveat && !p.connected && (
-            <p className="small" style={{ margin: "0 0 2px", color: "#d6a646", lineHeight: 1.45, maxWidth: 260 }}>
-              {p.caveat.title}
-            </p>
-          )}
+        {p.caveat && !p.connected && (
+          <p className="cp-caveat">{p.caveat.title}</p>
+        )}
+
+        <div className="cp-actions">
           {p.configured && !p.connected && (
-            <a className="btn btn-sm" href={`/api/integrations/start?slug=${p.slug}`}>Connect with OAuth</a>
+            <a className="btn" href={`/api/integrations/start?slug=${p.slug}`} style={{ flex: 1 }}>Connect with OAuth</a>
           )}
           {p.connected ? (
-            <button className="btn btn-sm btn-ghost" disabled={busy} onClick={onDisconnect}
-              style={{ color: "#a92f2f", borderColor: "rgba(210,67,67,.3)" }}>
+            <button className="btn btn-ghost" disabled={busy} onClick={onDisconnect}
+              style={{ color: "#a92f2f", borderColor: "rgba(210,67,67,.3)", flex: 1 }}>
               {busy ? "…" : "Disconnect"}
             </button>
           ) : (
-            <button className="btn btn-sm btn-ghost" onClick={onToggle}>
+            <button className="btn btn-ghost" onClick={onToggle} style={{ flex: 1 }}>
               {expanded ? "Hide setup" : p.tokenConnect ? "Setup / paste token" : "Setup"}
             </button>
           )}

@@ -104,7 +104,7 @@ export default function RunPage() {
             <div className="card-pad" style={{ paddingBottom: 10 }}>
               <div className="row" style={{ gap: 6 }}>
                 {TEMPLATES.map((t) => (
-                  <button key={t.name} className="chip" style={{ cursor: "pointer", fontSize: 11.5 }} onClick={() => addAutomation(t)}>+ {t.name}</button>
+                  <button key={t.name} className="chip chip-tap" onClick={() => addAutomation(t)}>+ {t.name}</button>
                 ))}
               </div>
             </div>

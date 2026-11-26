@@ -120,7 +120,7 @@ function Workspace() {
   // A deep link (?run=...) skips it — that is an explicit instruction.
   if (firstRun && !kicked && !selected) {
     return (
-      <AppFrame>
+      <AppFrame title="Milo" subtitle="Your AI employee" credits={me ? me.credits : null} back="/" showBack>
         <Onboarding onIdea={startFromIdea} />
       </AppFrame>
     );

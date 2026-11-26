@@ -23,12 +23,10 @@ const ok = (n, c, d = '') => { R.push([c ? 'PASS' : 'FAIL', n, d]); };
   ok('signed up', p.url().includes('/workspace'), p.url());
 
   // onboarding
-  await p.waitForFunction(() => document.querySelector('.a-choice') || document.querySelector('.a-composer textarea'), null, { timeout: 30000 });
-  if (await p.$('.a-choice')) {
-    await p.click('.a-choice:has-text("I have an idea")');
-    await p.waitForTimeout(300);
-    await p.fill('textarea[aria-label="Your idea"]', 'a candle studio in Nairobi selling sets of three');
-    await p.click('button:has-text("Continue")');
+  await p.waitForFunction(() => document.querySelector('textarea[aria-label="What are you building?"]') || document.querySelector('.a-composer textarea'), null, { timeout: 30000 });
+  if (await p.$('textarea[aria-label="What are you building?"]')) {
+    await p.fill('textarea[aria-label="What are you building?"]', 'a candle studio in Nairobi selling sets of three');
+    await p.click('button:has-text("Start")');
     await p.waitForFunction(() => document.querySelectorAll('.a-bubble').length >= 2, null, { timeout: 90000 });
     await p.waitForTimeout(2500);
   }
