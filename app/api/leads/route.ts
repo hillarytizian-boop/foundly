@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
+import { parseMoney, accountCurrency } from "@/lib/milo/lead-tools";
 
 export const dynamic = "force-dynamic";
 
@@ -16,18 +17,29 @@ export const dynamic = "force-dynamic";
  */
 
 const STATUSES = ["new", "contacted", "replied", "won", "lost"] as const;
+
+/**
+ * Amount + currency for a typed value.
+ *
+ * With a symbol ("KSh 24000") we store what was written. With a bare number we
+ * ask the account what currency it does business in, and if that is unknown we
+ * store null — because showing "24000" plainly is honest, and showing "$24,000"
+ * for a Nairobi business is not.
+ */
+async function valueFields(
+  supabase: any,
+  userId: string,
+  value: unknown
+): Promise<{ value_cents: number | null; currency: string | null }> {
+  const amount = parseMoney(value);
+  if (amount.cents === null) return { value_cents: null, currency: null };
+  if (amount.currency) return { value_cents: amount.cents, currency: amount.currency };
+  return { value_cents: amount.cents, currency: await accountCurrency(supabase, userId) };
+}
 type Status = (typeof STATUSES)[number];
 
-/** "$45" / "KSh 2500" / "45" → minor units. Null when it cannot be read. */
-function parseValue(input: unknown): number | null {
-  const text = String(input ?? "").trim();
-  if (!text) return null;
-  const m = text.match(/(\d[\d,]*(?:\.\d{1,2})?)/);
-  if (!m) return null;
-  const n = Number(m[1].replace(/,/g, ""));
-  if (!Number.isFinite(n) || n < 0) return null;
-  return Math.round(n * 100);
-}
+// parseMoney is shared with the agent's tools, so the screen and the chat can
+// never disagree about what "KSh 24000" means.
 
 export async function GET() {
   const supabase = await createClient();
@@ -100,7 +112,7 @@ export async function POST(req: Request) {
       notes: String(body.notes ?? "").slice(0, 2000) || null,
       status: "new",
       next_action: String(body.next_action ?? "Send the first message").slice(0, 240),
-      value_cents: parseValue(body.value),
+      ...(await valueFields(supabase, user.id, body.value)),
     }).select().single();
 
     if (error) {
@@ -137,7 +149,7 @@ export async function POST(req: Request) {
     if (body.next_action !== undefined) patch.next_action = String(body.next_action).slice(0, 240) || null;
     if (body.next_action_at !== undefined) patch.next_action_at = body.next_action_at || null;
     if (body.notes !== undefined) patch.notes = String(body.notes).slice(0, 2000) || null;
-    if (body.value !== undefined) patch.value_cents = parseValue(body.value);
+    if (body.value !== undefined) Object.assign(patch, await valueFields(supabase, user.id, body.value));
 
     const { data, error } = await supabase.from("leads").update(patch).eq("id", id).eq("user_id", user.id).select().single();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });

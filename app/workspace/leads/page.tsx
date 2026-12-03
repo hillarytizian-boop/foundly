@@ -25,11 +25,28 @@ const STAGES: { key: Lead["status"]; label: string }[] = [
   { key: "lost", label: "Lost" },
 ];
 
+const SYMBOLS: Record<string, string> = { kes: "KSh ", usd: "$", eur: "€", gbp: "£", ngn: "₦", zar: "R " };
+
+/** The currency travels with the number — "KSh 24000" must not render as $24,000. */
 function money(cents: number | null, currency: string | null) {
   if (!cents) return "";
-  const c = (currency ?? "usd").toLowerCase();
-  const sym = c === "kes" ? "KSh " : c === "usd" ? "$" : "";
-  return `${sym}${(cents / 100).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
+  const n = (cents / 100).toLocaleString(undefined, { maximumFractionDigits: 0 });
+  // No currency known → show the number alone. "$24,000" for a business that
+  // quoted KSh 24,000 is a wrong fact, and a wrong fact about money is worse
+  // than a missing symbol.
+  if (!currency) return n;
+  const c = currency.toLowerCase();
+  return `${SYMBOLS[c] ?? `${c.toUpperCase()} `}${n}`;
+}
+
+/** Where a lead came from, in words. The raw column is for the database. */
+function sourceLabel(src: string | null): string | null {
+  if (!src) return null;
+  const s = src.toLowerCase();
+  if (s === "manual") return null;          // "manual" is not information
+  if (s === "milo") return "added by Milo";
+  if (s === "inbox") return "from your inbox";
+  return src;
 }
 
 /**
@@ -136,7 +153,7 @@ export default function LeadsPage() {
         </div>
       </div>
 
-      {err && <div className="card" style={{ borderColor: "rgba(210,67,67,.3)", color: "var(--bad)", fontSize: 13 }}>{err}</div>}
+      {err && <div className="card card-pad" style={{ borderColor: "rgba(210,67,67,.3)", color: "var(--bad)", fontSize: 13 }}>{err}</div>}
 
       <div className="row-wrap">
         {(["open", ...STAGES.map((s) => s.key)] as const).map((k) => (
@@ -155,7 +172,7 @@ export default function LeadsPage() {
           Add someone
         </button>
       ) : (
-        <form className="card" onSubmit={add} style={{ display: "grid", gap: 8 }}>
+        <form className="card card-pad" onSubmit={add} style={{ display: "grid", gap: 8 }}>
           <input className="inp" placeholder="Name — or just 'the shop on Ngong Road'" value={name} onChange={(e) => setName(e.target.value)} autoFocus required />
           <input className="inp" placeholder="Email (optional)" value={email} onChange={(e) => setEmail(e.target.value)} />
           <input className="inp" placeholder="Next thing to do — e.g. send the price list" value={nextAction} onChange={(e) => setNextAction(e.target.value)} />
@@ -173,7 +190,7 @@ export default function LeadsPage() {
       ) : shown.length === 0 ? (
         <div className="card">
           <div className="card-head"><span>{filter === "open" ? "No open leads" : "Nobody here"}</span></div>
-          <p className="muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
+          <p className="muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6, padding: "12px 16px 15px" }}>
             {leads.length === 0
               ? "Tell Milo a name in the chat and it lands here — “add Sarah from the flower shop, she asked about bulk orders.” One real name is worth more than a lead-gen plan."
               : "Nobody at this stage right now."}
@@ -184,26 +201,37 @@ export default function LeadsPage() {
           {shown.map((l) => {
             const late = l.next_action_at && new Date(l.next_action_at).getTime() < Date.now();
             return (
-              <div key={l.id} className="card" style={{ display: "grid", gap: 8 }}>
-                <div className="spread">
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontWeight: 640, fontSize: 15, overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {l.name}
-                      {l.company && l.company !== l.name && <span className="muted" style={{ fontWeight: 400 }}> · {l.company}</span>}
-                    </div>
-                    <div className="muted" style={{ fontSize: 12.5, marginTop: 2 }}>
-                      {[l.email, l.phone, l.source].filter(Boolean).join(" · ") || "no contact details"}
-                    </div>
-                  </div>
-                  <div style={{ textAlign: "right", flexShrink: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 660, textTransform: "capitalize" }}>{l.status}</div>
-                    {l.value_cents ? <div className="muted" style={{ fontSize: 12 }}>{money(l.value_cents, l.currency)}</div> : null}
-                  </div>
+              <div key={l.id} className="card card-pad" style={{ display: "grid", gap: 8 }}>
+                {/* Stacked, not side by side: at 390px a long name and a
+                    right-hand value column fight for the same pixels and both
+                    lose. Status and value go on their own line. */}
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 660, fontSize: 15.5, lineHeight: 1.35 }}>{l.name}</div>
+                  {l.company && l.company !== l.name && (
+                    <div className="muted" style={{ fontSize: 13, marginTop: 1 }}>{l.company}</div>
+                  )}
                 </div>
 
-                <div style={{ fontSize: 13, color: late ? "var(--bad)" : "var(--ink-2)", lineHeight: 1.5 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12.5, color: "var(--ink-2)" }}>
+                  <span className="chip" style={{ padding: "3px 9px", textTransform: "capitalize", fontSize: 11.5, fontWeight: 660 }}>
+                    {l.status}
+                  </span>
+                  {l.value_cents ? <span style={{ fontWeight: 660 }}>{money(l.value_cents, l.currency)}</span> : null}
+                  {(() => {
+                    const bits = [l.email, l.phone, sourceLabel(l.source)].filter(Boolean);
+                    return bits.length ? (
+                      <span className="muted" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 }}>
+                        {bits.join(" · ")}
+                      </span>
+                    ) : null;
+                  })()}
+                </div>
+
+                {/* The next action is the whole point of a card, so it is the
+                    most legible line on it — not the faintest. */}
+                <div style={{ fontSize: 14, color: late ? "var(--bad)" : "var(--ink)", lineHeight: 1.55, fontWeight: late ? 640 : 560 }}>
                   {l.next_action || "No next action yet — this one will go cold."}
-                  {late && <span style={{ fontWeight: 620 }}> · overdue</span>}
+                  {late && <span style={{ fontWeight: 700 }}> · overdue</span>}
                 </div>
 
                 {l.notes && <div className="muted" style={{ fontSize: 12.5, lineHeight: 1.5, whiteSpace: "pre-wrap" }}>{l.notes}</div>}

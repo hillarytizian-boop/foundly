@@ -126,7 +126,7 @@ export default function InboxPage() {
           <div className="card-head"><span>Where mail arrives</span><span className="go">{wired ? "on" : "not set up"}</span></div>
 
           {settings?.address ? (
-            <div style={{ display: "grid", gap: 8 }}>
+            <div style={{ display: "grid", gap: 8, padding: "12px 16px 15px" }}>
               <p className="muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
                 Forward your customer email to this address — it works with any provider, including the one you already use. No password, no extra app.
               </p>
@@ -148,7 +148,7 @@ export default function InboxPage() {
               </div>
             </div>
           ) : (
-            <p className="muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
+            <p className="muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6, padding: "12px 16px 15px" }}>
               This deployment has no inbound email domain configured, so there is no forwarding address to give you.
               {settings?.gmail_available
                 ? " Gmail can be connected instead — that pulls mail directly."
@@ -157,18 +157,20 @@ export default function InboxPage() {
           )}
 
           {settings && !settings.gmail_available && !settings.gmail_connected && (
-            <p className="muted" style={{ fontSize: 12, marginTop: 8, marginBottom: 0 }}>
-              Gmail reading needs Google keys on this deployment. The forwarding address above does not.
+            <p className="muted" style={{ fontSize: 12, margin: "0 16px 14px" }}>
+              {settings.address
+                ? "Forwarding costs nothing and needs no Google keys. Gmail reading does."
+                : "Neither route needs a password, and neither is set up here yet."}
             </p>
           )}
         </div>
 
-        {err && <div className="card" style={{ borderColor: "rgba(210,67,67,.3)", color: "var(--bad)", fontSize: 13 }}>{err}</div>}
-        {note && <div className="card" style={{ fontSize: 13, color: "var(--ink-2)", lineHeight: 1.55 }}>{note}</div>}
+        {err && <div className="card card-pad" style={{ borderColor: "rgba(210,67,67,.3)", color: "var(--bad)", fontSize: 13 }}>{err}</div>}
+        {note && <div className="card card-pad" style={{ fontSize: 13, color: "var(--ink-2)", lineHeight: 1.55 }}>{note}</div>}
 
         {open ? (
           /* ---- reading one ---- */
-          <div className="card" style={{ display: "grid", gap: 10 }}>
+          <div className="card card-pad" style={{ display: "grid", gap: 10 }}>
             <div className="spread">
               <div style={{ minWidth: 0 }}>
                 <div style={{ fontWeight: 660, fontSize: 15.5 }}>{open.subject || "(no subject)"}</div>
@@ -203,10 +205,13 @@ export default function InboxPage() {
         ) : messages.length === 0 ? (
           <div className="card">
             <div className="card-head"><span>{wired ? "No messages yet" : "Nothing can arrive yet"}</span></div>
-            <p className="muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6 }}>
+            <p className="muted" style={{ fontSize: 13, margin: 0, lineHeight: 1.6, padding: "12px 16px 15px" }}>
               {wired
-                ? "The inbox is wired up and empty. The moment a customer writes to your forwarding address, it appears here — no refresh needed on their side."
-                : "Set the forwarding address above and customer mail starts landing here. Until then this list is empty because nothing is connected, not because nobody wrote."}
+                ? "The inbox is wired up and empty. The moment a customer writes to your forwarding address, it appears here."
+                : // No address to point at, so do not tell them to use one. The
+                  // panel above already explains what is missing; repeating it
+                  // in different words just makes the page feel broken.
+                  "This list is empty because nothing is connected — not because nobody wrote to you."}
             </p>
           </div>
         ) : (
@@ -218,7 +223,7 @@ export default function InboxPage() {
               <button
                 key={m.id}
                 onClick={() => { setOpenId(m.id); setReply(""); setNote(null); if (m.status === "unread") post({ op: "status", id: m.id, status: "read" }).then(load); }}
-                className={`card chip-tap${m.status === "unread" ? " msg-unread" : ""}`}
+                className={`card card-pad chip-tap${m.status === "unread" ? " msg-unread" : ""}`}
                 style={{ textAlign: "left", display: "grid", gap: 4, minHeight: 64, width: "100%" }}
               >
                 <div className="spread">

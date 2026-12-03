@@ -27,10 +27,14 @@ function SignUpInner() {
     const { error } = await supabase.auth.signUp({ email, password });
     setLoading(false);
     if (error) setMsg(error.message);
+    // Record the country so bare amounts like "24000" get the owner's own
+    // currency instead of defaulting to US dollars. Best-effort: if it fails,
+    // amounts are saved without a currency rather than with the wrong one.
+    else await fetch("/api/profile/geo", { method: "POST" }).catch(() => null);
     // Full document request, not a client-side push: the middleware gate reads
     // the session cookie on the server, and a soft navigation can beat the
     // cookie being written — which bounces the user straight back to sign-in.
-    else window.location.assign(returnTo);
+    if (!error) window.location.assign(returnTo);
   }
 
   return (

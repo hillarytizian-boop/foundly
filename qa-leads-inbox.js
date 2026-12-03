@@ -75,8 +75,24 @@ function svc(url, key) {
   ok('invalid email refused', bad.status === 400, bad.body?.error);
 
   const list = await p.evaluate(async () => (await fetch('/api/leads')).json());
-  ok('list returns the row', list.leads?.length === 1 && list.leads[0].name === 'Sarah Kimani', String(list.leads?.length));
-  ok('stats count open', list.stats?.total === 1);
+
+  // "KSh 24000" stored as $24,000 is off by ~130x and is a false statement
+  // about money, so the currency has to survive the round trip.
+  const sarah = (list.leads ?? []).find(l => l.name === 'Sarah Kimani');
+  ok('currency survives the round trip', sarah?.currency === 'kes', JSON.stringify(sarah?.currency));
+
+  // A bare number must NOT be assumed to be dollars.
+  const bare = await p.evaluate(async () => {
+    const r = await fetch('/api/leads', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'add', name: 'Bare Number Co', value: '18000' }) });
+    return await r.json();
+  });
+  ok('bare amount stores no invented currency', bare.lead?.currency === null, JSON.stringify(bare.lead?.currency));
+  ok('bare amount keeps the number', bare.lead?.value_cents === 1800000, String(bare.lead?.value_cents));
+  ok('bare amount did NOT inherit the account currency either', bare.lead?.currency === null);
+
+  const list2 = await p.evaluate(async () => (await fetch('/api/leads')).json());
+  ok('list returns both rows', (list2.leads ?? []).length === 2, String(list2.leads?.length));
+  ok('stats count open', list2.stats?.total === 2, String(list2.stats?.total));
 
   // ---- the Leads screen renders it, while it is still open ----
   await p.goto(B + '/workspace/leads', { waitUntil: 'networkidle' });
@@ -84,6 +100,9 @@ function svc(url, key) {
   const leadsText = await p.innerText('body');
   ok('leads screen shows the name', /Sarah Kimani/.test(leadsText), leadsText.slice(0, 100));
   ok('leads screen shows the next action', /Send the bulk price list/.test(leadsText));
+  ok('leads screen shows KSh, not $', /KSh/.test(leadsText) && !/\$24,000/.test(leadsText), (leadsText.match(/KSh[^\n]*/) ?? ['none'])[0]);
+  ok('a bare amount shows no invented $', !/\$18,000/.test(leadsText), (leadsText.match(/[^\n]*18,000[^\n]*/) ?? ['none'])[0]);
+  ok('no raw "manual" leaks into the UI', !/\bmanual\b/.test(leadsText));
 
   // tap targets: every interactive chip/button at least 44px tall
   const small = await p.$$eval('.leads-inbox button, .leads-inbox .chip-tap', els =>
@@ -95,14 +114,51 @@ function svc(url, key) {
   const overflow = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   ok('no horizontal overflow at 390px', overflow <= 1, `${overflow}px`);
 
+  // Every text node on a card must clear 4.5:1 against what is actually behind
+  // it. This is checked rather than assumed because the tokens (--ink, --ink-3)
+  // were written for a LIGHT theme and the workspace shell is dark: using them
+  // naively made the most important line on a lead card nearly invisible.
+  const lowContrast = await p.evaluate(() => {
+    const lum = (c) => { const v = c / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const rgb = (s) => (s.match(/[\d.]+/g) || []).slice(0, 4).map(Number);
+    const rel = (c) => 0.2126 * lum(c[0]) + 0.7152 * lum(c[1]) + 0.0722 * lum(c[2]);
+    const blend = (fg, bg) => { const a = fg[3] === undefined ? 1 : fg[3]; return [0,1,2].map(i => fg[i] * a + bg[i] * (1 - a)); };
+    /** Walk up for the first non-transparent background. */
+    const bgOf = (el) => {
+      let n = el;
+      while (n) {
+        const c = rgb(getComputedStyle(n).backgroundColor);
+        if (c.length >= 3 && (c[3] === undefined || c[3] > 0.2)) return c.slice(0, 3);
+        n = n.parentElement;
+      }
+      return [16, 17, 20];
+    };
+    const bad = [];
+    document.querySelectorAll('.leads-inbox *').forEach(el => {
+      if (!el.childNodes.length) return;
+      const text = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(' ').trim();
+      if (text.length < 2) return;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none') return;
+      const fg = blend(rgb(cs.color), bgOf(el));
+      const bg = bgOf(el);
+      const a = rel(fg), b = rel(bg);
+      const ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      if (ratio < 4.5) bad.push({ text: text.slice(0, 26), ratio: Math.round(ratio * 100) / 100 });
+    });
+    return bad;
+  });
+  ok('every line clears 4.5:1 contrast', lowContrast.length === 0, JSON.stringify(lowContrast).slice(0, 240));
+
   const moved = await p.evaluate(async (id) => {
     const r = await fetch('/api/leads', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ op: 'update', id, status: 'won' }) });
     return await r.json();
-  }, add.body.lead.id);
+  }, sarah.id);
   ok('status moves to won', moved.lead?.status === 'won', moved.lead?.status);
 
   const after = await p.evaluate(async () => (await fetch('/api/leads')).json());
   ok('won value counted', after.stats?.won_value_cents === 2400000, String(after.stats?.won_value_cents));
+  ok('only WON value is counted, not hopes', after.stats?.won === 1, String(after.stats?.won));
 
   // ---- inbox: honest when nothing is wired ----
   const inbox = await p.evaluate(async () => (await fetch('/api/inbox')).json());
@@ -116,6 +172,7 @@ function svc(url, key) {
   if (!wired) {
     ok('unwired inbox does NOT say "no messages"', !/No messages yet/i.test(inboxText), inboxText.slice(0, 120));
     ok('unwired inbox explains what is missing', /no inbound email domain|not configured|no forwarding address/i.test(inboxText));
+    ok('unwired inbox points at nothing that is not there', !/forwarding address above/i.test(inboxText));
   } else {
     ok('wired inbox shows an address', /@/.test(inbox.settings?.address ?? ''), inbox.settings?.address);
   }

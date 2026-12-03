@@ -22,20 +22,98 @@ type Emit = (e: { label: string; detail?: string }) => void;
 
 const STATUSES: string[] = ["new", "contacted", "replied", "won", "lost"];
 
-/** "$45", "KSh 2500", "45" → cents. Null when it cannot be read. */
-export function parseValue(input: unknown): number | null {
+/**
+ * "KSh 24000", "$45", "€30", "45" → amount in cents plus the currency it was
+ * written in.
+ *
+ * Dropping the currency was a real bug: "KSh 24000" was stored as 2400000
+ * cents and rendered "$24,000", which is off by roughly 130x and is a false
+ * statement about money. If we cannot tell the currency we say so by leaving it
+ * null and let the caller keep the account's own default, rather than quietly
+ * assuming dollars.
+ */
+export function parseMoney(input: unknown): { cents: number | null; currency: string | null } {
   const text = String(input ?? "").trim();
-  if (!text) return null;
+  if (!text) return { cents: null, currency: null };
+
   const m = text.match(/(\d[\d,]*(?:\.\d{1,2})?)/);
-  if (!m) return null;
+  if (!m) return { cents: null, currency: null };
+
   const n = Number(m[1].replace(/,/g, ""));
-  if (!Number.isFinite(n) || n < 0) return null;
-  return Math.round(n * 100);
+  if (!Number.isFinite(n) || n < 0) return { cents: null, currency: null };
+
+  const t = text.toLowerCase();
+  let currency: string | null = null;
+  if (/ksh|kes|kenyan shilling/.test(t)) currency = "kes";
+  else if (/\bngn\b|₦/.test(t)) currency = "ngn";
+  else if (/\bzar\b|\br\d/.test(t)) currency = "zar";
+  else if (/€|\beur\b/.test(t)) currency = "eur";
+  else if (/£|\bgbp\b/.test(t)) currency = "gbp";
+  else if (/\$|\busd\b/.test(t)) currency = "usd";
+
+  return { cents: Math.round(n * 100), currency };
+}
+
+/** Back-compat shape for callers that only want the number. */
+export function parseValue(input: unknown): number | null {
+  return parseMoney(input).cents;
+}
+
+const SYMBOLS: Record<string, string> = { kes: "KSh ", usd: "$", eur: "€", gbp: "£", ngn: "₦", zar: "R " };
+
+/**
+ * The currency to assume when the owner typed a bare number.
+ *
+ * Guessing dollars for a Nairobi account turns "24000" into $24,000 — off by
+ * ~130x. We use the business's own country, and when that is unavailable we do
+ * NOT guess a symbol: the amount is shown with its bare number instead. A number
+ * with no currency is incomplete; a number with the wrong currency is false.
+ */
+export async function accountCurrency(
+  supabase: { from: (t: string) => any },
+  userId: string
+): Promise<string | null> {
+  // The Supabase builder is thenable, not a Promise: calling .catch() on the
+  // chain throws "catch is not a function". Await it, then read .data.
+  let profile: any = null;
+  let site: any = null;
+  try {
+    const r = await supabase.from("profiles").select("country").eq("id", userId).maybeSingle();
+    profile = r?.data ?? null;
+  } catch {
+    profile = null;
+  }
+  try {
+    const r = await supabase.from("sites").select("content").eq("user_id", userId)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    site = r?.data ?? null;
+  } catch {
+    site = null;
+  }
+
+  const country = String(profile?.country ?? "").toUpperCase();
+  const BY_COUNTRY: Record<string, string> = {
+    KE: "kes", NG: "ngn", ZA: "zar", TZ: "tzs", UG: "ugx",
+    US: "usd", GB: "gbp", CA: "cad", IN: "inr", AE: "aed",
+    DE: "eur", FR: "eur", ES: "eur", IT: "eur", NL: "eur", IE: "eur", PT: "eur",
+  };
+  if (BY_COUNTRY[country]) return BY_COUNTRY[country];
+
+  // Fall back to a currency the site's own copy already uses, which is the
+  // strongest signal we have about where this business sells.
+  const html = String(site?.content?.html ?? site?.content?.markdown ?? "");
+  if (/KSh|KES/i.test(html)) return "kes";
+  if (/₦|NGN/.test(html)) return "ngn";
+  if (/€|EUR/.test(html)) return "eur";
+  if (/£|GBP/.test(html)) return "gbp";
+
+  return null;
 }
 
 function money(cents: number, currency = "usd") {
   if (!cents) return "0";
-  const symbol = currency.toLowerCase() === "kes" ? "KSh " : currency.toLowerCase() === "usd" ? "$" : "";
+  const c = (currency || "usd").toLowerCase();
+  const symbol = SYMBOLS[c] ?? `${c.toUpperCase()} `;
   return `${symbol}${(cents / 100).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 }
 
@@ -76,7 +154,10 @@ export const addLead = {
     }
 
     const nextAction = String(args.next_action ?? "").trim() || "Send the first message";
+    // The currency travels with the amount, or the number is meaningless.
+    const amount = parseMoney(args.value);
     const admin = adminClient();
+    const fallbackCurrency = amount.cents && !amount.currency ? await accountCurrency(admin, ctx.userId) : null;
 
     const { data, error } = await admin
       .from("leads")
@@ -90,7 +171,8 @@ export const addLead = {
         notes: String(args.notes ?? "").slice(0, 2000) || null,
         status: "new",
         next_action: nextAction.slice(0, 240),
-        value_cents: parseValue(args.value),
+        value_cents: amount.cents,
+        currency: amount.currency ?? fallbackCurrency ?? null,
       })
       .select()
       .single();
@@ -252,7 +334,11 @@ export const updateLead = {
     }
 
     if (args.next_action !== undefined) patch.next_action = String(args.next_action).slice(0, 240) || null;
-    if (args.value !== undefined) patch.value_cents = parseValue(args.value);
+    if (args.value !== undefined) {
+      const amount = parseMoney(args.value);
+      patch.value_cents = amount.cents;
+      if (amount.currency) patch.currency = amount.currency;
+    }
 
     const { error } = await admin.from("leads").update(patch).eq("id", lead.id).eq("user_id", ctx.userId);
     if (error) return { ok: false, summary: `I couldn't update that lead: ${error.message}` };

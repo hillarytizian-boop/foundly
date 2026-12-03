@@ -1726,3 +1726,24 @@ button:focus:not(:focus-visible) { outline: none; }
 /* An unread message reads differently from a handled one at a glance. */
 .msg-unread { border-left: 3px solid var(--accent, #0f1720); }
 .msg-body { white-space: pre-wrap; line-height: 1.6; font-size: 13.5px; color: var(--ink-2); }
+
+/* ---------- readable text inside the dark workspace shell ----------
+   The app shell is dark (--a-ink #f5f5f7), but the .muted / --ink-3 tokens
+   were written for the old light pages and land at 3.95:1 on a dark card —
+   below AA for body text. Worse, anything using var(--ink) (a near-black
+   #0f1720) on a dark card was effectively invisible, which is how the most
+   important line on a lead card ended up the faintest.
+
+   These pages are in the dark shell, so the text tokens are re-pointed here
+   rather than new ones invented per screen. Scoped to the two screens that
+   live in it, so light pages keep their own palette. */
+.leads-inbox {
+  --ink: #f5f5f7;      /* primary text */
+  --ink-2: #dcdde1;    /* secondary */
+  --ink-3: #b6b8be;    /* muted, 8.2:1 on the card */
+  --ink-4: #9a9ca3;
+  --line: rgba(255, 255, 255, 0.10);
+  --line-2: rgba(255, 255, 255, 0.16);
+  --bad: #ff8f8f;      /* readable red on dark */
+  --good: #4ade9b;
+}
