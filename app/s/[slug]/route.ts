@@ -142,21 +142,34 @@ export async function GET(req: Request, { params }: { params: Promise<{ slug: st
     );
   }
 
-  // Products are public (active only), so a stranger can buy without an account.
-  const { data: products } = await supabase
-    .from("site_products")
-    .select("id,name,description,price_cents,currency")
-    .eq("site_id", (site as any).id)
-    .eq("active", true)
-    .order("created_at", { ascending: true });
-
-  const shop = storefront((products ?? []) as any, slug, bought);
+  /**
+   * The shop renders ONLY when a payment account is actually reachable.
+   *
+   * There is no Stripe key on this deployment, and there is no Connect flow, so
+   * a Buy button would either 503 or — worse — take a stranger's money into the
+   * platform's own account. Both are unacceptable on a page a customer buys
+   * from, so the products simply are not shown until checkout works. The owner
+   * still sees their products in the app; buyers see the page without a shop.
+   */
+  const canTakeMoney = Boolean(process.env.STRIPE_SECRET_KEY);
   let html = sanitizeHtml(site.html);
-  if (shop.html) {
-    const block = `<style>${shop.css}</style>${shop.html}`;
-    // Put it before the closing body so it lands at the end of the page, and
-    // fall back to appending if the agent's document is malformed.
-    html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${block}</body>`) : html + block;
+
+  if (canTakeMoney) {
+    // Products are public (active only), so a stranger can buy without an account.
+    const { data: products } = await supabase
+      .from("site_products")
+      .select("id,name,description,price_cents,currency")
+      .eq("site_id", (site as any).id)
+      .eq("active", true)
+      .order("created_at", { ascending: true });
+
+    const shop = storefront((products ?? []) as any, slug, bought);
+    if (shop.html) {
+      const block = `<style>${shop.css}</style>${shop.html}`;
+      // Put it before the closing body so it lands at the end of the page, and
+      // fall back to appending if the agent's document is malformed.
+      html = /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${block}</body>`) : html + block;
+    }
   }
 
   return new Response(html, {

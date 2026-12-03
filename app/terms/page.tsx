@@ -172,9 +172,11 @@ export default function TermsPage() {
                   a refund right you have under mandatory consumer law.
                 </li>
                 <li>
-                  <strong>Your own sales are yours</strong> — when you connect your own Stripe
-                  account, customer payments go directly to you. Foundly does not take a cut of
-                  your transactions and never holds your customers&apos; money.
+                  <strong>Your own sales are yours</strong> — Foundly does not take a cut of
+                  anything you sell, and we will not hold your customers&apos; money. Card checkout
+                  is not enabled in this version of the service. When it is enabled, payments will
+                  be processed through a payment provider under your own account, and this section
+                  will be updated before any money moves.
                 </li>
               </ul>
             </>

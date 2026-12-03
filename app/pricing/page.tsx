@@ -23,7 +23,7 @@ export default function Pricing() {
       <div className="hero" style={{ paddingTop: 28 }}>
         <span className="eyebrow">Pricing</span>
         <h1 style={{ fontSize: "clamp(26px,4vw,36px)", maxWidth: 620 }}>Start free. Upgrade when Milo is earning for you.</h1>
-        <p>Every task shows its credit cost before it runs. Foundly adds no transaction fee — payments go straight to your own Stripe.</p>
+        <p>Every task shows its credit cost before it runs. Foundly takes no cut of anything you sell. Card checkout is not switched on yet — it will be announced, not quietly assumed.</p>
       </div>
 
       <div className="grid-4" style={{ marginTop: 22, gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))" }}>
@@ -65,7 +65,7 @@ export default function Pricing() {
               <li>Credits are deducted when a task starts, not when you browse.</li>
               <li>If a run fails, the credits are refunded automatically and logged.</li>
               <li>Approval-gated work is charged on the draft — you can reject it and nothing is sent.</li>
-              <li>Stripe fees are yours and set by Stripe. Foundly takes no cut of your sales.</li>
+              <li>Foundly takes no cut of your sales. Card checkout is not enabled in this version.</li>
               <li>Plan limits control credits and background execution, not access to your own data.</li>
             </ul>
             <p className="small dim" style={{ marginTop: 12, marginBottom: 0 }}>

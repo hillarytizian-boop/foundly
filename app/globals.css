@@ -1699,3 +1699,30 @@ button:focus:not(:focus-visible) { outline: none; }
      says "Nothing selected" and then nothing. */
   .docs-pane-empty { display: none; }
 }
+
+/* ---------- leads + inbox ---------- */
+/* Stat tiles across, then a real column of cards. The old pages used inline
+   grids that could not collapse; these are classes so they can. */
+.tiles {
+  display: grid; gap: 8px; min-width: 0;
+  grid-template-columns: repeat(auto-fit, minmax(min(110px, 100%), 1fr));
+}
+.tiles > * { min-width: 0; }
+
+/* A wrapping row of controls that never squeezes a target below a thumb. */
+.row-wrap { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+
+/* Every tappable thing in these two screens clears 44px, unconditionally.
+   Gating on (pointer: coarse) was what previously made this a no-op in
+   testing — the rule never matched, so the targets stayed 30px. */
+.leads-inbox .chip-tap,
+.leads-inbox .btn,
+.leads-inbox .inp {
+  min-height: 44px;
+}
+.leads-inbox .chip-tap { border-radius: 10px; }
+.leads-inbox .inp { font-size: 15px; }  /* 15px+ stops iOS zooming on focus */
+
+/* An unread message reads differently from a handled one at a glance. */
+.msg-unread { border-left: 3px solid var(--accent, #0f1720); }
+.msg-body { white-space: pre-wrap; line-height: 1.6; font-size: 13.5px; color: var(--ink-2); }

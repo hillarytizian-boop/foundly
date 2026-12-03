@@ -24,6 +24,7 @@ import { getCapability, CAPABILITIES } from "@/lib/capabilities";
 import { runCapability } from "@/lib/engine";
 import { liveArtifact } from "@/lib/milo/brains";
 import { enqueue } from "@/lib/milo/outbound";
+import { leadsDigest } from "@/lib/milo/lead-tools";
 
 export type Goal = {
   id: string;
@@ -348,6 +349,13 @@ export async function act(
       // not be visibly thinner than work the user asked for by hand.
       const live = await liveArtifact(cap.kind, inputs).catch(() => null);
       const artifact = live ?? runCapability(cap.kind, inputs);
+
+      // Same rule as an interactive run: a leads document starts with the real
+      // pipeline. Autonomy must not quietly produce the thinner version.
+      if (cap.kind === "leads.find") {
+        const digest = await leadsDigest(admin, userId);
+        artifact.blocks = [digest, ...(artifact.blocks ?? []).filter((b: any) => b.heading !== digest.heading)];
+      }
 
       /**
        * OUTBOUND WORK NEVER "COMPLETES" HERE.

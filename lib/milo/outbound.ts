@@ -31,6 +31,10 @@ export type QueueItem = {
   kind: string;
   title: string | null;
   body: string | null;
+  /** For email items: who it goes to. Null for social. */
+  recipient: string | null;
+  /** For replies: the inbox row this answers. */
+  reply_to_message_id: string | null;
   status: "held" | "releasing" | "sent" | "failed" | "cancelled" | "skipped";
   auto: boolean;
   release_at: string | null;
@@ -62,6 +66,10 @@ export type EnqueueInput = {
   auto: boolean;
   /** true when the account has auto_send on for this channel */
   autoSend: boolean;
+  /** Email only. Without it a reply cannot leave, so it is required there. */
+  recipient?: string | null;
+  /** Set when this item answers an inbox message. */
+  replyToMessageId?: string | null;
 };
 
 /**
@@ -74,7 +82,11 @@ export async function enqueue(input: EnqueueInput): Promise<{ item: QueueItem | 
   const admin = adminClient();
 
   const autoSafe = isAutoSafe({ kind: input.kind, title: input.title, body: input.body });
-  const willAuto = input.autoSend && autoSafe;
+  // An email item with no recipient can only ever fail, so it is not allowed to
+  // pretend it is ready: it queues as held and the note says why. This is the
+  // difference between "queued" and "will actually go out".
+  const missingRecipient = input.channel === "gmail" && !input.recipient?.trim();
+  const willAuto = input.autoSend && autoSafe && !missingRecipient;
 
   const releaseAt = willAuto
     ? new Date(Date.now() + AUTO_COOL_DOWN_MINUTES * 60_000).toISOString()
@@ -89,6 +101,8 @@ export async function enqueue(input: EnqueueInput): Promise<{ item: QueueItem | 
       kind: input.kind,
       title: input.title.slice(0, 200),
       body: input.body.slice(0, 8000),
+      recipient: input.recipient?.slice(0, 320) ?? null,
+      reply_to_message_id: input.replyToMessageId ?? null,
       status: "held",
       auto: willAuto,
       release_at: releaseAt,
@@ -100,11 +114,12 @@ export async function enqueue(input: EnqueueInput): Promise<{ item: QueueItem | 
     return { item: null, note: "Could not queue it — nothing was sent.", error: error?.message };
   }
 
-  const note = willAuto
+  const blocked = missingRecipient ? " No recipient address, so nothing will be sent." : "";
+  const note = (willAuto
     ? `Queued on ${input.channel}. Auto-send is on, so it goes out at ${new Date(releaseAt!).toLocaleTimeString()} unless you cancel it.`
     : autoSafe
       ? `Waiting for your OK on ${input.channel}. Nothing has been sent.`
-      : `Waiting for your OK on ${input.channel}. This one touches money or terms, so it is never auto-sent.`;
+      : `Waiting for your OK on ${input.channel}. This one touches money or terms, so it is never auto-sent.`) + blocked;
 
   return { item: data as QueueItem, note };
 }
@@ -284,4 +299,59 @@ export async function releaseFor(
 
   out.note = `${out.released} sent, ${out.attempted - out.released} failed, ${out.skipped} left for you (${used}/${cap} of today's cap).`;
   return out;
+}
+
+/**
+ * Send one specific item because the owner just clicked Send.
+ *
+ * Why this is not "just call deliver": a click is approval, not a licence to
+ * ignore the limits. The daily attempt cap still applies, because the cap
+ * exists to protect the account's reputation with the provider, and a person
+ * clicking fast can spend that just as easily as a loop can. What the click
+ * skips is only the cool-down — which is the whole point of the button.
+ *
+ * `deliver` is imported lazily so the queue module stays free of provider SDKs.
+ */
+export async function deliverNow(
+  itemId: string,
+  userId: string
+): Promise<{ ok: boolean; error?: string }> {
+  const admin = adminClient();
+
+  const { data: item } = await admin
+    .from("outbound_queue")
+    .select("*")
+    .eq("id", itemId)
+    .eq("user_id", userId)
+    .maybeSingle();
+
+  const row = item as QueueItem | null;
+  if (!row) return { ok: false, error: "That item is not yours or no longer exists." };
+  if (row.status !== "held") return { ok: false, error: `That one is already ${row.status}.` };
+
+  const attempts = await attemptsToday(userId);
+  if (attempts >= DAILY_SEND_CAP) {
+    return {
+      ok: false,
+      error: `That would be attempt ${attempts + 1} today and the limit is ${DAILY_SEND_CAP}. Nothing was sent. Try again tomorrow, or raise it in limits.`,
+    };
+  }
+
+  // Re-check safety at the moment of sending, not just at queue time: a body
+  // can be edited in between, and "never auto-send money" has to hold for a
+  // mis-clicked button too.
+  if (!isAutoSafe({ kind: row.kind, title: row.title, body: row.body })) {
+    return {
+      ok: false,
+      error: "This message references money or a contract, so Foundly will not send it for you. Copy it and send it yourself.",
+    };
+  }
+
+  const claimed = await claim(itemId);
+  if (!claimed) return { ok: false, error: "It moved before the send started. Nothing was sent." };
+
+  const { deliver } = await import("@/lib/milo/deliver");
+  const result = await deliver(claimed);
+  await finish(itemId, result.ok ? "sent" : "failed", result.error);
+  return { ok: result.ok, error: result.error };
 }

@@ -2,6 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getCapability } from "@/lib/capabilities";
 import { runCapability } from "@/lib/engine";
 import { liveArtifact } from "@/lib/milo/brains";
+import { leadsDigest } from "@/lib/milo/lead-tools";
 
 /** Server-only helper: run a task end-to-end with credit accounting. */
 export async function executeTask(taskId: string) {
@@ -42,6 +43,20 @@ export async function executeTask(taskId: string) {
      */
     const live = await liveArtifact(task.kind, inputsIn).catch(() => null);
     const artifact = live ?? runCapability(task.kind, inputsIn);
+
+    /**
+     * leads.find is a document ABOUT A LIST, so it opens with the list.
+     *
+     * Whether the model wrote the rest or the template did, the first block is
+     * the owner's actual pipeline, pulled from the leads table. A "find leads"
+     * document that never mentions the leads you already have is the exact
+     * failure this replaces.
+     */
+    if (task.kind === "leads.find") {
+      const digest = await leadsDigest(supabase, user.id);
+      artifact.blocks = [digest, ...(artifact.blocks ?? []).filter((b: any) => b.heading !== digest.heading)];
+    }
+
     const needsApproval = cap?.approval ?? false;
 
     await supabase.from("tasks").update({

@@ -29,7 +29,7 @@ const STEPS = [
 
 const CHECKS = [
   ["Your website, published", "A real page at /s/your-business, live in seconds — not a mockup."],
-  ["Payments, in your name", "Connect your own Stripe. Foundly takes 0% transaction fee."],
+  ["A real customer list", "Milo keeps prospects as actual rows — name, stage, next action — and works them."],
   ["Email and posts, with your OK", "Nothing reaches customers without your explicit sign-off."],
   ["The whole team, in one run", "Strategist, Builder, Reviewer and Publisher, with every note visible."],
   ["Your data stays yours", "Tokens are stored server-side only. Nothing is used to train public models."],
@@ -58,11 +58,11 @@ const FAQ = [
   ["What if I'm not opening the app for days?",
     "Milo keeps its own schedule: a daily cycle runs automatically, and opening the app catches up on anything that came due while you were away. You come back to finished work and a list of things waiting for your OK, not a backlog of questions."],
   ["How much does it cost?",
-    "Free to start with 15 credits. Every task shows its credit cost before it runs. Paid plans start at $25/month, and Foundly adds zero transaction fee on your Stripe payments."],
+    "Free to start with 15 credits. Every task shows its credit cost before it runs. Paid plans start at $25/month, and Foundly takes no cut of anything you sell — payment processing is not switched on yet, and we will say so when it is."],
   ["Do I own what Milo makes?",
     "Yes, 100%. The HTML, copy, brand direction, documents and customer lists are yours. Site HTML can be exported at any time."],
   ["Can Milo take payments for me?",
-    "Once you connect Stripe, customer payments deposit straight into your own account. Foundly never sits in the middle of the money."],
+    "Not yet. Checkout is not available in this version, so a visitor to your published site cannot buy anything yet. When it ships, money will go to your own payment account and Foundly will not sit in the middle of it. We would rather ship it once than take a customer's money we cannot pass on."],
 ];
 
 export default function Home() {

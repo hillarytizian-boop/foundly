@@ -14,6 +14,7 @@ import { getCapability } from "@/lib/capabilities";
 import { publishTo } from "@/lib/social";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ToolDef } from "@/lib/nvidia";
+import { LEAD_INBOX_TOOLS } from "@/lib/milo/lead-tools";
 
 /** Short, URL-safe, collision-resistant. Used only as a last resort. */
 function randomSuffix() {
@@ -902,13 +903,23 @@ export const TOOLS: Tool[] = [
         message: `Added ${args.name} for sale on /s/${site.slug}`,
       });
 
+      /**
+       * What to tell them about checkout.
+       *
+       * Payments are not switched on: there is no Stripe key on this deployment
+       * and no Connect flow, so money cannot reach the owner's account. Saying
+       * "the Buy button is live" here is what made the storefront a lie, so the
+       * products are saved but the shop is not shown to buyers, and the summary
+       * says exactly that.
+       */
+      const paymentsLive = Boolean(process.env.STRIPE_SECRET_KEY);
       return {
         ok: true,
-        summary: site.published
-          ? `${args.name} is for sale on /s/${site.slug} at ${args.price}. The Buy button is live — payments go to your own Stripe account, I take nothing.`
-          : `${args.name} is on /s/${site.slug}, but the site is still a draft, so nobody can buy yet. Publish it and the button goes live.`,
-        link: { label: "See orders", href: "/workspace/selling" },
-        data: { site: site.slug, published: site.published },
+        summary: paymentsLive
+          ? `${args.name} is saved on /s/${site.slug} at ${args.price}.`
+          : `${args.name} is saved on /s/${site.slug} at ${args.price}, but checkout is not switched on yet — so the Buy button is hidden from visitors rather than taking money that cannot reach you. Publish it whenever you're ready; I'll tell you as soon as payments can be turned on.`,
+        link: { label: "Open the site", href: `/s/${site.slug}` },
+        data: { site: site.slug, published: site.published, payments_live: paymentsLive },
       };
     },
   },
@@ -1049,6 +1060,10 @@ export const TOOLS: Tool[] = [
       };
     },
   },
+  /* ------------------------------------------------------------------ */
+  /* Leads and the inbox — the jobs the product is sold on                */
+  /* ------------------------------------------------------------------ */
+  ...LEAD_INBOX_TOOLS,
 ];
 
 const byName = new Map(TOOLS.map((t) => [t.def.function.name, t]));

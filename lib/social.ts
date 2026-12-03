@@ -92,11 +92,14 @@ async function postSlack(token: string, body: string, channel?: string): Promise
   return { ok: true, externalId: json.ts };
 }
 
-async function postGmail(token: string, body: string, to?: string): Promise<PostResult> {
+async function postGmail(token: string, body: string, to?: string, subject?: string): Promise<PostResult> {
   if (!to) return { ok: false, error: "Add a recipient before sending email." };
+  // The subject is caller-supplied for replies ("Re: <their subject>"). The old
+  // hardcoded "Foundly draft" made every email look like an internal test.
+  const subj = (subject || "A note from Foundly").replace(/[\r\n]+/g, " ").slice(0, 200);
   const raw = [
     `To: ${to}`,
-    "Subject: Foundly draft",
+    `Subject: ${subj}`,
     "Content-Type: text/plain; charset=utf-8",
     "",
     body,
@@ -117,7 +120,7 @@ export async function publishTo(
   slug: string,
   token: string,
   body: string,
-  opts: { pageId?: string; igUserId?: string; imageUrl?: string; channel?: string; to?: string } = {}
+  opts: { pageId?: string; igUserId?: string; imageUrl?: string; channel?: string; to?: string; subject?: string } = {}
 ): Promise<PostResult> {
   switch (slug) {
     case "x": return postX(token, body);
@@ -125,7 +128,7 @@ export async function publishTo(
     case "facebook": return postFacebook(token, body, opts.pageId);
     case "instagram": return postInstagram(token, body, opts.igUserId, opts.imageUrl);
     case "slack": return postSlack(token, body, opts.channel);
-    case "gmail": return postGmail(token, body, opts.to);
+    case "gmail": return postGmail(token, body, opts.to, opts.subject);
     case "tiktok":
       return { ok: false, error: "TikTok publishing requires a video upload flow — connect TikTok and attach a video to enable it." };
     case "youtube":
